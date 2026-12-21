@@ -1,38 +1,219 @@
-name: ShopNest AWS CI
+name: ShopNest AWS CI/CD
 
 on:
   workflow_dispatch:
 
 permissions:
+  id-token: write
   contents: read
 
+env:
+  AWS_REGION: eu-west-1
+  ECR_REPOSITORY: cap01-36-shopnest
+  ECS_CLUSTER: cap01-36-cluster
+  ECS_SERVICE: cap01-36-svc
+  CONTAINER_NAME: app
+
 jobs:
-  validate:
+
+  build-scan-push:
+    name: Validate Build Scan Push
     runs-on: ubuntu-latest
 
+    outputs:
+      image_uri: ${{ steps.image.outputs.image_uri }}
+
     steps:
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Validate application files
+        run: |
+          test -f Dockerfile
+          test -f requirements.txt
+          test -f app/main.py
+          test -f infra/aws/ecs.tf
+          echo "Application files validated"
+
+      - name: Dockerfile lint
+        uses: hadolint/hadolint-action@v3.1.0
+        with:
+          dockerfile: Dockerfile
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.10.5"
+
+      - name: Terraform validation
+        run: |
+          terraform -chdir=infra/aws init -backend=false
+          terraform -chdir=infra/aws validate
+
+      - name: Scan Git history for secrets
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build Docker image
+        run: |
+          SHA=$(git rev-parse --short HEAD)
+          docker build \
+            --build-arg GIT_SHA="$SHA" \
+            -t shopnest:"$SHA" .
+
+      - name: Scan Docker image
+        run: |
+          SHA=$(git rev-parse --short HEAD)
+          docker run --rm \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            aquasec/trivy:latest image \
+            --severity CRITICAL \
+            --exit-code 1 \
+            shopnest:"$SHA"
+
+      - name: Authenticate to AWS
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: eu-west-1
+
+      - name: Login to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Push Docker image to ECR
+        id: image
+        env:
+          REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+        run: |
+          set -euo pipefail
+
+          SHA=$(git rev-parse --short HEAD)
+          IMAGE="$REGISTRY/$ECR_REPOSITORY:$SHA"
+
+          docker tag shopnest:"$SHA" "$IMAGE"
+          docker push "$IMAGE"
+
+          DIGEST=$(aws ecr describe-images \
+            --repository-name "$ECR_REPOSITORY" \
+            --image-ids imageTag="$SHA" \
+            --query 'imageDetails[0].imageDigest' \
+            --output text)
+
+          IMAGE_URI="$REGISTRY/$ECR_REPOSITORY@$DIGEST"
+
+          echo "image_uri=$IMAGE_URI" >> "$GITHUB_OUTPUT"
+          echo "Approved image: $IMAGE_URI"
+
+  deploy:
+    name: Approve and Deploy to ECS
+    needs: build-scan-push
+    runs-on: ubuntu-latest
+
+    environment: production
+
+    steps:
+
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Check Dockerfile exists
-        run: |
-          test -f Dockerfile
-          echo "Dockerfile found"
+      - name: Authenticate to AWS
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: eu-west-1
 
-      - name: Check application files
+      - name: Deploy with rollback
+        env:
+          NEW_IMAGE: ${{ needs.build-scan-push.outputs.image_uri }}
         run: |
-          test -f app/main.py
-          test -f requirements.txt
-          echo "Application files found"
+          set -euo pipefail
 
-      - name: Check AWS Terraform files
-        run: |
-          test -f infra/aws/network.tf
-          test -f infra/aws/ecs.tf
-          echo "AWS Terraform files found"
+          echo "Getting current ECS task definition"
 
-      - name: Build ShopNest Docker image
-        run: |
-          docker build \
-            --build-arg GIT_SHA=${GITHUB_SHA::7} \
-            -t shopnest:${GITHUB_SHA::7} .
+          OLD_TASK=$(aws ecs describe-services \
+            --cluster "$ECS_CLUSTER" \
+            --services "$ECS_SERVICE" \
+            --query 'services[0].taskDefinition' \
+            --output text)
+
+          echo "Previous task definition: $OLD_TASK"
+
+          aws ecs describe-task-definition \
+            --task-definition "$OLD_TASK" \
+            --query taskDefinition \
+            > task-definition.json
+
+          jq --arg IMAGE "$NEW_IMAGE" \
+             --arg NAME "$CONTAINER_NAME" \
+            '
+            .containerDefinitions |=
+              map(if .name == $NAME
+                  then .image = $IMAGE
+                  else .
+                  end)
+            |
+            del(
+              .taskDefinitionArn,
+              .revision,
+              .status,
+              .requiresAttributes,
+              .compatibilities,
+              .registeredAt,
+              .registeredBy
+            )
+            ' task-definition.json > new-task-definition.json
+
+          echo "Registering new ECS task definition"
+
+          NEW_TASK=$(aws ecs register-task-definition \
+            --cli-input-json file://new-task-definition.json \
+            --query 'taskDefinition.taskDefinitionArn' \
+            --output text)
+
+          echo "Deploying $NEW_IMAGE"
+
+          aws ecs update-service \
+            --cluster "$ECS_CLUSTER" \
+            --service "$ECS_SERVICE" \
+            --task-definition "$NEW_TASK" \
+            > /dev/null
+
+          echo "Waiting for ECS stability"
+
+          if aws ecs wait services-stable \
+            --cluster "$ECS_CLUSTER" \
+            --services "$ECS_SERVICE"; then
+
+            COUNTS=$(aws ecs describe-services \
+              --cluster "$ECS_CLUSTER" \
+              --services "$ECS_SERVICE" \
+              --query 'services[0].[runningCount,desiredCount]' \
+              --output text)
+
+            echo "ECS counts: $COUNTS"
+
+            if [ "$COUNTS" = "$(printf '2\t2')" ]; then
+              echo "AWS deployment successful"
+              exit 0
+            fi
+          fi
+
+          echo "Deployment verification failed. Rolling back."
+
+          aws ecs update-service \
+            --cluster "$ECS_CLUSTER" \
+            --service "$ECS_SERVICE" \
+            --task-definition "$OLD_TASK" \
+            > /dev/null
+
+          aws ecs wait services-stable \
+            --cluster "$ECS_CLUSTER" \
+            --services "$ECS_SERVICE"
+
+          echo "Previous task definition restored"
+          exit 1
