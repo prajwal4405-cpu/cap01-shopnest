@@ -110,6 +110,7 @@ jobs:
           echo "Approved image: $IMAGE_URI"
 
   deploy:
+    if: ${{ false }}
     name: Approve and Deploy to ECS
     needs: build-scan-push
     runs-on: ubuntu-latest
