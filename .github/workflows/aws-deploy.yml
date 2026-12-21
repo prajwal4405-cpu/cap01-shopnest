@@ -30,3 +30,9 @@ jobs:
           test -f infra/aws/network.tf
           test -f infra/aws/ecs.tf
           echo "AWS Terraform files found"
+
+      - name: Build ShopNest Docker image
+        run: |
+          docker build \
+            --build-arg GIT_SHA=${GITHUB_SHA::7} \
+            -t shopnest:${GITHUB_SHA::7} .
