@@ -1,0 +1,13 @@
+// 1. IDOR probes from the app container (docker syslog tag = shopnest)
+Syslog
+| where ProgramName == "shopnest"
+| where SyslogMessage has "idor_probe"
+| project TimeGenerated, SyslogMessage
+| order by TimeGenerated desc
+
+// 2. Health failures + errors / trace a correlation ID (replace <ID>)
+Syslog
+| where ProgramName in ("shopnest", "shopnest-health")
+| where SyslogMessage has_any ("HEALTH_FAIL", "KEY_UNAVAILABLE", "ERROR", "<ID>")
+| project TimeGenerated, ProgramName, SyslogMessage
+| order by TimeGenerated desc

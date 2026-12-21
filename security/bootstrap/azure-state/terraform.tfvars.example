@@ -1,0 +1,8 @@
+subscription_id = "<your-sandbox-subscription-id>"
+location        = "centralindia"   # your APPROVED Azure region
+learner_id      = "<learnerId>"
+owner           = "prajwal"
+expiry          = "2027-01-31"
+# If your trainer gave you ONE resource group and you cannot create RGs:
+# create_resource_group        = false
+# existing_resource_group_name = "<trainer-rg-name>"

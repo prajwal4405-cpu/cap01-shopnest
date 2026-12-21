@@ -1,0 +1,4 @@
+region     = "ap-south-1"        # your APPROVED AWS region (sandbox sheet)
+learner_id = "<learnerId>"
+owner      = "prajwal"            # used in the Owner tag (tag query at teardown)
+expiry     = "2027-01-31"
