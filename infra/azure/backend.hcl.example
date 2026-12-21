@@ -1,0 +1,4 @@
+resource_group_name  = "<resource_group_name output from bootstrap/azure-state>"
+storage_account_name = "<storage_account_name output from bootstrap/azure-state>"
+container_name       = "tfstate"
+key                  = "cap01/azure/terraform.tfstate"

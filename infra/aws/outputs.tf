@@ -1,0 +1,16 @@
+output "aws_url" { value = "http://${aws_lb.app.dns_name}" }
+output "aws_https_url" { value = "https://${aws_lb.app.dns_name}" }
+output "alb_dns_name" { value = aws_lb.app.dns_name }
+output "ecr_repository_url" { value = aws_ecr_repository.app.repository_url }
+output "ecs_cluster" { value = aws_ecs_cluster.main.name }
+output "ecs_service" { value = aws_ecs_service.app.name }
+output "task_family" { value = aws_ecs_task_definition.app.family }
+output "target_group_arn" { value = aws_lb_target_group.app.arn }
+output "secrets_bucket" { value = aws_s3_bucket.secrets.bucket }
+output "signing_key_s3_uri" { value = "s3://${aws_s3_bucket.secrets.bucket}/${local.signing_key}" }
+output "kms_key_arn" { value = aws_kms_key.app.arn }
+output "log_group" { value = aws_cloudwatch_log_group.app.name }
+output "sns_topic_arn" { value = aws_sns_topic.alerts.arn }
+output "github_actions_role_arn" { value = aws_iam_role.github.arn }
+output "deny_test_role_arn" { value = aws_iam_role.deny_test.arn }
+output "network_choice" { value = var.use_nat_gateway ? "single NAT gateway + S3 gateway endpoint" : "VPC endpoints (ecr.api, ecr.dkr, logs, s3)" }

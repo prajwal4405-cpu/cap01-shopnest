@@ -1,0 +1,15 @@
+# Copy to terraform.tfvars (it is git-ignored). NO secrets in this file.
+region        = "ap-south-1"            # approved region
+learner_id    = "<learnerId>"
+owner         = "prajwal"
+expiry        = "2027-01-31"
+allowed_cidrs = ["<your.public.ip>/32"]  # trainer allow-list
+app_port      = 8080                     # trainer-assigned container port
+log_format    = "json"
+seed          = "<trainer-issued seed>"
+# extra_app_env = { SOME_SETTING = "value-from-trainer" }   # check app README
+alert_email      = "you@example.com"
+budget_limit_usd = 20                    # your budget cap
+github_repo      = "<github-owner>/<repo-name>"
+# Set after the first image push (Step 4):
+# container_image = "<account>.dkr.ecr.<region>.amazonaws.com/cap01-<id>-shopnest@sha256:..."

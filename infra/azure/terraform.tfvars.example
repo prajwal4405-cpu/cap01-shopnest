@@ -1,0 +1,16 @@
+# Copy to terraform.tfvars (git-ignored). NO secrets here.
+subscription_id = "<sandbox-subscription-id>"
+location        = "centralindia"           # approved region
+learner_id      = "<learnerId>"
+owner           = "prajwal"
+expiry          = "2027-01-31"
+# create_resource_group        = false     # if trainer gave you an RG
+# existing_resource_group_name = "<rg>"
+allowed_cidrs  = ["<your.public.ip>/32"]
+admin_cidr     = "<your.public.ip>/32"
+app_port       = 8080
+log_format     = "json"
+ssh_public_key = "ssh-rsa AAAA... you@laptop"
+alert_email    = "you@example.com"
+budget_amount  = 20
+github_repo    = "<github-owner>/<repo-name>"

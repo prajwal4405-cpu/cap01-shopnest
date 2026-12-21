@@ -1,0 +1,15 @@
+output "azure_url" { value = "http://${azurerm_public_ip.vm.ip_address}" }
+output "azure_https_url" { value = "https://${azurerm_public_ip.vm.ip_address}" }
+output "public_ip" { value = azurerm_public_ip.vm.ip_address }
+output "resource_group" { value = local.rg_name }
+output "vm_name" { value = azurerm_linux_virtual_machine.app.name }
+output "vm_principal_id" { value = azurerm_linux_virtual_machine.app.identity[0].principal_id }
+output "nsg_name" { value = azurerm_network_security_group.app.name }
+output "acr_name" { value = azurerm_container_registry.acr.name }
+output "acr_login_server" { value = azurerm_container_registry.acr.login_server }
+output "key_vault_name" { value = azurerm_key_vault.kv.name }
+output "signing_key_source" { value = "keyvault://${azurerm_key_vault.kv.name}/${var.signing_secret_name}" }
+output "log_analytics_workspace_id" { value = azurerm_log_analytics_workspace.main.workspace_id }
+output "deny_test_identity_client_id" { value = azurerm_user_assigned_identity.deny_test.client_id }
+output "github_client_id" { value = azurerm_user_assigned_identity.github.client_id }
+output "tenant_id" { value = data.azurerm_client_config.current.tenant_id }

@@ -1,0 +1,50 @@
+#cloud-config
+package_update: true
+packages:
+  - ca-certificates
+  - curl
+  - jq
+
+write_files:
+  - path: /opt/shopnest/deploy.sh
+    permissions: "0755"
+    content: |
+      #!/bin/bash
+      # Usage: sudo /opt/shopnest/deploy.sh <registry>/<repo>@sha256:<digest> <LOG_FORMAT> <SEED>
+      set -euo pipefail
+      IMAGE="$1"
+      LOG_FORMAT="$2"
+      SEED="$3"
+      DIGEST=$(echo "$IMAGE" | cut -s -d@ -f2)
+      REGISTRY=$(echo "$IMAGE" | cut -d/ -f1)
+      ACR_NAME=$(echo "$REGISTRY" | cut -d. -f1)
+      az login --identity --allow-no-subscriptions --output none
+      az acr login --name "$ACR_NAME" --output none
+      docker pull "$IMAGE"
+      docker network inspect shopnest >/dev/null 2>&1 || docker network create shopnest
+      docker rm -f app >/dev/null 2>&1 || true
+      docker run -d --name app --network shopnest --restart=always \
+        -p 80:${app_port} \
+        -e PORT=${app_port} \
+        -e LOG_FORMAT="$LOG_FORMAT" \
+        -e SEED="$SEED" \
+        -e IMAGE_DIGEST="$DIGEST" \
+        -e CLOUD=azure \
+        -e REGION=${location} \
+        -e SIGNING_KEY_SOURCE=keyvault://${kv_name}/${secret_name} \
+        --log-driver syslog --log-opt tag=shopnest \
+        "$IMAGE"
+      echo "DEPLOYED_IMAGE=$(docker inspect app --format '{{.Config.Image}}')"
+
+  - path: /etc/cron.d/shopnest-health
+    permissions: "0644"
+    content: |
+      * * * * * root curl -fsS -m 5 http://127.0.0.1/health >/dev/null 2>&1 || logger -t shopnest-health "HEALTH_FAIL /health check failed"
+
+runcmd:
+  - curl -fsSL https://get.docker.com | sh
+  - systemctl enable --now docker
+  - curl -sL https://aka.ms/InstallAzureCLIDeb | bash
+  - docker network create shopnest || true
+  # HTTPS on 443: Caddy reverse proxy with its internal CA (self-signed) -> app container
+  - docker run -d --name proxy --network shopnest --restart=always -p 443:443 caddy:2 caddy reverse-proxy --from https://${public_ip} --to app:${app_port} --internal-certs
