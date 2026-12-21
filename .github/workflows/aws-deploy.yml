@@ -1,0 +1,32 @@
+name: ShopNest AWS CI
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check Dockerfile exists
+        run: |
+          test -f Dockerfile
+          echo "Dockerfile found"
+
+      - name: Check application files
+        run: |
+          test -f app/main.py
+          test -f requirements.txt
+          echo "Application files found"
+
+      - name: Check AWS Terraform files
+        run: |
+          test -f infra/aws/network.tf
+          test -f infra/aws/ecs.tf
+          echo "AWS Terraform files found"
