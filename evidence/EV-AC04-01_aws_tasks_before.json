@@ -1,0 +1,6 @@
+{
+    "taskArns": [
+        "arn:aws:ecs:eu-west-1:457553344094:task/cap01-36-cluster/386c9f33740f41cea748f3b18bde7d12",
+        "arn:aws:ecs:eu-west-1:457553344094:task/cap01-36-cluster/964870b8edb940fc865499b7f7617afe"
+    ]
+}

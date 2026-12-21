@@ -22,3 +22,12 @@ credentials.json
 
 # OS files
 .DS_Store
+
+# Terraform + secrets (never commit)
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+backend.hcl
+*.key
+*.pem
